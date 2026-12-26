@@ -1,0 +1,11 @@
+{
+  "meld": "data/meld/manifest.csv",
+  "iemocap": "data/iemocap/manifest.csv",
+  "roberta": "models/roberta-large",
+  "wav2vec": "models/wav2vec2-base",
+  "checkpoints": "checkpoints",
+  "scores": "scores",
+  "batch_size": 16,
+  "epochs": 60,
+  "iemocap_selection": "heldout_wa"
+}
