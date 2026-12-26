@@ -1,3 +1,4 @@
-from .scoring import Predictions, Weights, fit_weights, predict
+from .calibration import Weights, fit_weights
+from .scoring import Predictions, predict
 
 __all__ = ["Predictions", "Weights", "fit_weights", "predict"]

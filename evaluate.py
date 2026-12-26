@@ -7,6 +7,7 @@ from statistics import mean
 import numpy as np
 
 from cmcs import Weights, predict
+from cmcs.calibration import calibrate
 from cmcs.data import read_scores
 from cmcs.metrics import evaluate, screening
 
@@ -69,10 +70,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate selective speech-text fusion.")
     parser.add_argument("--dataset", choices=["meld", "iemocap", "both"], default="both")
     parser.add_argument("--scores", type=Path, default=Path("scores"))
-    parser.add_argument("--weights", type=Path, default=Path("configs/weights.json"))
+    calibration = parser.add_mutually_exclusive_group()
+    calibration.add_argument("--weights", type=Path, default=Path("configs/weights.json"))
+    calibration.add_argument("--fit", action="store_true", help="Fit weights on MELD development scores")
     parser.add_argument("--fraction", type=float, default=0.2)
     parser.add_argument("--out", type=Path, default=Path("outputs"))
     args = parser.parse_args()
-    weights = json.loads(args.weights.read_text(encoding="utf-8"))
+    if args.fit:
+        weights = calibrate(args.scores)
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "weights.json").write_text(json.dumps(weights, indent=2) + "\n", encoding="utf-8")
+    else:
+        weights = json.loads(args.weights.read_text(encoding="utf-8"))
     for ds in ["meld", "iemocap"] if args.dataset == "both" else [args.dataset]:
         run(ds, args.scores, weights, args.fraction, args.out)

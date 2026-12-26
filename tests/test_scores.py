@@ -21,9 +21,7 @@ class TestScores(unittest.TestCase):
         }
 
     def save_meld(self, unit, labels=None):
-        write_scores(
-            self.root / f"meld{unit}_test.npz", [f"u{i}" for i in range(7)], self.z, self.z, labels
-        )
+        write_scores(self.root / f"meld{unit}_test.npz", [f"u{i}" for i in range(7)], self.z, self.z, labels)
 
     def test_unlabeled(self):
         self.save_meld(1)
@@ -42,9 +40,7 @@ class TestScores(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_session_identity(self):
-        write_scores(
-            self.root / "fold1_test.npz", ["Ses02F_impro01_F000"], self.z[:1, :4], self.z[:1, :4]
-        )
+        write_scores(self.root / "fold1_test.npz", ["Ses02F_impro01_F000"], self.z[:1, :4], self.z[:1, :4])
         with self.assertRaises(ValueError):
             run("iemocap", self.root, self.params, 0.2, self.out)
 

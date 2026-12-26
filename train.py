@@ -10,16 +10,7 @@ from transformers import RobertaTokenizer
 from cmcs.corpus import audio_batch, meld_role, pack_text, partition, read_manifest
 from cmcs.data import CLASSES, write_scores
 from cmcs.models import SourceSpeechModel, SpeechModel, TextModel
-from cmcs.training import (
-    Settings,
-    adamw,
-    fit_bias,
-    infer,
-    labels,
-    matrix,
-    pairwise_offset,
-    train_classifier,
-)
+from cmcs.training import Settings, adamw, fit_bias, infer, labels, matrix, pairwise_offset, train_classifier
 
 
 def validation(cfg, data):
@@ -84,15 +75,7 @@ def source_speech(cfg, items, device):
 
     optimizer = adamw([p for p in model.parameters() if p.requires_grad], 5e-5)
     train_classifier(
-        cfg,
-        "iemocap_source",
-        model,
-        forward,
-        optimizer,
-        data["train"],
-        valid,
-        metric,
-        sampler=sampler,
+        cfg, "iemocap_source", model, forward, optimizer, data["train"], valid, metric, sampler=sampler
     )
     path = Path(cfg.checkpoints) / "speech_encoder"
     model.encoder.save_pretrained(path)
@@ -100,29 +83,13 @@ def source_speech(cfg, items, device):
 
 
 def fit_speech(
-    cfg,
-    dataset,
-    tag,
-    data,
-    text,
-    device,
-    *,
-    run=1,
-    source=None,
-    block=None,
-    residual=False,
-    splits=("test",),
+    cfg, tag, data, text, device, *, run=1, source=None, block=None, residual=False, splits=("test",)
 ):
     torch.manual_seed(80 + run)
     anchor, offset = text
-    model = SpeechModel(
-        source or cfg.wav2vec, len(CLASSES[dataset]), 42060 + run, source_block=block
-    ).to(device)
+    model = SpeechModel(source or cfg.wav2vec, len(offset), 42060 + run, source_block=block).to(device)
     optimizer = adamw(
-        [
-            {"params": model.reader.parameters(), "lr": 1e-3},
-            {"params": model.block.parameters(), "lr": 1e-5},
-        ]
+        [{"params": model.reader.parameters(), "lr": 1e-3}, {"params": model.block.parameters(), "lr": 1e-5}]
     )
 
     def forward(batch):
@@ -158,37 +125,34 @@ def fit_speech(
         return model.block.cpu().state_dict()
 
 
-def train(cfg, device):
-    tokenizer = RobertaTokenizer.from_pretrained(
-        cfg.tokenizer or cfg.roberta, local_files_only=True
-    )
+def train_meld(cfg, tokenizer, iem, device):
     meld = read_manifest(cfg.meld, "meld")
-    iem = read_manifest(cfg.iemocap, "iemocap")
     data = partition(meld, "meld")
-    text = fit_text(cfg, "meld", "meld", data, pack_text(meld, tokenizer, "meld"), device)
+    packed = pack_text(meld, tokenizer, "meld")
+    text = fit_text(cfg, "meld", "meld", data, packed, device)
     source = source_speech(cfg, iem, device)
     for run in (1, 2):
-        fit_speech(
-            cfg,
-            "meld",
-            f"meld{run}",
-            data,
-            text,
-            device,
-            run=run,
-            source=source,
-            splits=("dev", "test"),
-        )
-        fit_speech(cfg, "meld", f"generic{run}", data, text, device, run=run, splits=("dev",))
+        fit_speech(cfg, f"meld{run}", data, text, device, run=run, source=source, splits=("dev", "test"))
+        fit_speech(cfg, f"generic{run}", data, text, device, run=run, splits=("dev",))
 
-    # Transfer only the last encoder block to the four-class task.
-    block = fit_speech(cfg, "meld", "meld_source", data, text, device, residual=True, splits=())
+    # Transfer only the last encoder block to IEMOCAP.
+    return fit_speech(cfg, "meld_source", data, text, device, residual=True, splits=())
+
+
+def train_iemocap(cfg, tokenizer, iem, block, device):
     packed = pack_text(iem, tokenizer, "iemocap")
     for fold in range(1, 6):
         data = partition(iem, "iemocap", fold)
         tag = f"fold{fold}"
         text = fit_text(cfg, "iemocap", tag, data, packed, device)
-        fit_speech(cfg, "iemocap", tag, data, text, device, block=block)
+        fit_speech(cfg, tag, data, text, device, block=block)
+
+
+def train(cfg, device):
+    tokenizer = RobertaTokenizer.from_pretrained(cfg.tokenizer or cfg.roberta, local_files_only=True)
+    iem = read_manifest(cfg.iemocap, "iemocap")
+    block = train_meld(cfg, tokenizer, iem, device)
+    train_iemocap(cfg, tokenizer, iem, block, device)
 
 
 if __name__ == "__main__":

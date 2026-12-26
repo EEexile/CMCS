@@ -31,10 +31,7 @@ def meld_history(folder):
             start, end = r["StartTime"].strip(), r["EndTime"].strip()
             season, episode = r["Season"].strip(), r["Episode"].strip()
             if not (
-                clock.fullmatch(start)
-                and clock.fullmatch(end)
-                and season.isdigit()
-                and episode.isdigit()
+                clock.fullmatch(start) and clock.fullmatch(end) and season.isdigit() and episode.isdigit()
             ):
                 start = end = ""
             yield dict(

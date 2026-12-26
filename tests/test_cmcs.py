@@ -55,9 +55,7 @@ class TestFusion(unittest.TestCase):
         self.assertEqual(rows["cmcs_select"]["accuracy"], 75.0)
         self.assertEqual(rows["full_fusion"]["accuracy"], 75.0)
         self.assertIsNone(list(screening(y, p))[1]["retained_error"])
-        np.testing.assert_allclose(
-            risk(np.array([1, 0, 1]), np.array([0.5, 1.0, 0.0])), [0.0, 0.5, 2 / 3]
-        )
+        np.testing.assert_allclose(risk(np.array([1, 0, 1]), np.array([0.5, 1.0, 0.0])), [0.0, 0.5, 2 / 3])
         metrics = classification(np.array([0, 0, 0, 1]), np.array([0, 0, 1, 1]), 2)
         self.assertAlmostEqual(metrics["ua"], 100 * (2 / 3 + 1) / 2)
         self.assertAlmostEqual(metrics["wf1"], 100 * (3 * 4 / 5 + 2 / 3) / 4)

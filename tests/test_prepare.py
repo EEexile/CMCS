@@ -25,9 +25,7 @@ class TestPreparation(unittest.TestCase):
                 (root / split).mkdir()
                 (aligned / split).mkdir(parents=True)
                 names = [f"meld_{split}_dia{d}_utt0" for d in (1, 2, 111, 446)]
-                (root / split / f"meld_{split}.csv").write_text(
-                    "file\n" + "\n".join(names), encoding="utf-8"
-                )
+                (root / split / f"meld_{split}.csv").write_text("file\n" + "\n".join(names), encoding="utf-8")
                 for name in names[1:]:
                     (aligned / split / (name + ".wav")).touch()
             paths = [Path(folder) for _, folder in meld_targets(root, aligned)]

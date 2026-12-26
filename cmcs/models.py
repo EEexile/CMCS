@@ -9,11 +9,7 @@ from transformers import RobertaModel, Wav2Vec2Model
 class TextModel(nn.Module):
     def __init__(self, path, classes):
         super().__init__()
-        self.encoder = RobertaModel.from_pretrained(
-            path,
-            local_files_only=True,
-            add_pooling_layer=False,
-        )
+        self.encoder = RobertaModel.from_pretrained(path, local_files_only=True, add_pooling_layer=False)
         self.dropout = nn.Dropout(0.1)
         self.classifier = nn.Linear(self.encoder.config.hidden_size, classes)
 
@@ -61,11 +57,7 @@ class SpeechHead(nn.Module):
 
 def speech_encoder(path):
     return Wav2Vec2Model.from_pretrained(
-        path,
-        local_files_only=True,
-        apply_spec_augment=False,
-        layerdrop=0.0,
-        attn_implementation="eager",
+        path, local_files_only=True, apply_spec_augment=False, layerdrop=0.0, attn_implementation="eager"
     )
 
 
@@ -111,10 +103,7 @@ class SourceSpeechModel(nn.Module):
         with torch.random.fork_rng(devices=[]):
             torch.set_rng_state(torch.Generator().manual_seed(42).get_state())
             self.attention = nn.Sequential(
-                nn.Linear(width, 256),
-                nn.Tanh(),
-                nn.Dropout(0.1),
-                nn.Linear(256, 1),
+                nn.Linear(width, 256), nn.Tanh(), nn.Dropout(0.1), nn.Linear(256, 1)
             )
             self.classifier = nn.Sequential(nn.Dropout(0.2), nn.Linear(width, 4))
 

@@ -1,59 +1,39 @@
 # CMCS
 
-**Cross-Modal Confidence Scoring for Selective Speech–Text Fusion in Emotion Recognition**
+Code for **Cross-Modal Confidence Scoring for Selective Speech–Text Fusion in Emotion Recognition**.
 
-CMCS scores the original text prediction with speech and text logits. For the lowest-confidence 20% of predictions, it adds the two logit vectors and selects the highest-scoring emotion. All other text labels stay unchanged.
+[CMCS](cmcs/scoring.py) uses speech and text scores to estimate confidence in the text prediction. It selects the least confident 20% and sums the two models' scores to predict their emotions. Other predictions keep the text label.
 
 ## Setup
 
-Use Python 3.10+ and matching PyTorch and torchaudio builds.
+Use Python 3.10+ with matching PyTorch and torchaudio builds. Set the data, RoBERTa-large and wav2vec 2.0-base paths in [configs/train.json](configs/train.json).
 
 ```bash
-pip install -r requirements-train.txt
+pip install -r requirements.txt
 ```
 
-Set local paths for RoBERTa-large, wav2vec 2.0-base and the datasets in [configs/train.json](configs/train.json). Add `tokenizer` if the RoBERTa tokenizer is in a separate directory.
+Each manifest needs `file,text,speaker,emotion,start,end`. Use seconds or `HH:MM:SS,mmm` for timestamps. WAVs default to `wav/<file>.wav` or the relative `audio_path` column. Leave the emotion blank for context-only turns.
 
-## Data
+- MELD uses `meld_train_dia0_utt0`-style IDs and the official splits. Class order is `anger,disgust,fear,joy,neutral,sadness,surprise`.
+- IEMOCAP uses `Ses01...` IDs and five session folds. Class order is `ang,hap,neu,sad` with excitement merged into happiness.
 
-Use a UTF-8 manifest with `file,text,speaker,emotion,start,end` and optional `audio_path` relative to the manifest. Times are in seconds or `HH:MM:SS,mmm`. Audio defaults to `wav/<file>.wav`. Leave `emotion` blank for context-only turns.
-
-| Dataset | Example ID | Class order |
-|---|---|---|
-| MELD | `meld_train_dia0_utt0` | anger, disgust, fear, joy, neutral, sadness, surprise |
-| IEMOCAP | `Ses01F_impro01_F000` | ang, hap, neu, sad (exc merged into hap) |
-
-To add timing and context to four-column CSVs, use `data/meld/<split>/meld_<split>.csv` with `wavs/` and `data/iemocap/all.csv` with `wav/`. Supply the official MELD annotation directory and the IEMOCAP directory containing the five sessions.
+For `file,text,emotion,speaker` CSVs, use `data/meld/<split>/meld_<split>.csv` with `wavs/` and `data/iemocap/all.csv` with `wav/`. [prepare.py](prepare.py) adds dialogue context. Aligned WAVs go in `MELD_FAIR_WAV/<split>/`.
 
 ```bash
-python prepare.py --meld MELD_RAW --iemocap IEMOCAP_RAW --aligned MELD_FAIR_WAV
+python prepare.py --meld MELD_CSV --iemocap IEMOCAP_ROOT --aligned MELD_FAIR_WAV
 ```
-
-Use aligned WAVs at `MELD_FAIR_WAV/<split>/<file>.wav`. Training dialogues 111 and 446 and missing alignments use the original audio. Omit `--aligned` for original audio throughout.
 
 ## Training and evaluation
 
 ```bash
 python train.py
-python fit.py --scores scores --out weights.json
-python evaluate.py --scores scores --weights weights.json --out outputs
+python evaluate.py --fit
 ```
 
-MELD uses two speech runs. IEMOCAP uses five session folds. The `heldout_wa` setting uses the held-out session for scheduling and checkpoint selection. Use `last_epoch` to keep that session out of model selection.
+`--fit` estimates confidence weights on the MELD development set. IEMOCAP uses the mean weights from two runs with generic speech initialization. `heldout_wa` uses the held-out session for scheduling and checkpoint selection. Set `iemocap_selection` to `last_epoch` to exclude it from both.
 
-## Evaluation from logits
+## Saved scores
 
-```bash
-pip install -r requirements.txt
-python evaluate.py --dataset meld --scores scores
-python evaluate.py --dataset iemocap --scores scores
-python -m unittest discover -s tests
-```
+With NumPy and SciPy, run `python evaluate.py` using the supplied [weights](configs/weights.json). Place `meld1_test.npz`, `meld2_test.npz` and `fold1_test.npz` through `fold5_test.npz` in `scores/`. Each file contains Unicode `ids`, aligned `text` and `speech` logits of shape `[N, C]` and optional zero-based `labels`.
 
-Each NPZ contains unique Unicode `ids`, aligned `text` and `speech` logits of shape `[N, C]` and optional zero-based `labels`. Use the class order above. The default [weights](configs/weights.json) were fitted on MELD development scores.
-
-- MELD uses `meld1_test.npz` and `meld2_test.npz`.
-- IEMOCAP uses `fold1_test.npz` through `fold5_test.npz`.
-- To refit the weights, supply `meld1_dev.npz`, `meld2_dev.npz`, `generic1_dev.npz` and `generic2_dev.npz`. IEMOCAP uses the mean of the two generic fits.
-
-`--fraction` controls the share selected per run or session. Predictions are saved in `outputs/`. With labels, the two CSV files per dataset report detection and classification results. `cmcs_select` is selective fusion with CMCS.
+Use `--dataset meld` or `--dataset iemocap` for a single corpus. Results are saved in `outputs/`. `cmcs_select` denotes the final CMCS predictions.

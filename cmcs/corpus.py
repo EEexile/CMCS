@@ -84,9 +84,7 @@ def read_manifest(path, dataset):
 def partition(items, dataset, fold=1):
     targets = [u for u in items if u.label != -1]
     if dataset == "meld":
-        return {
-            split: [u for u in targets if u.split == split] for split in ("train", "dev", "test")
-        }
+        return {split: [u for u in targets if u.split == split] for split in ("train", "dev", "test")}
     return {
         "train": [u for u in targets if u.split != str(fold)],
         "test": [u for u in targets if u.split == str(fold)],
@@ -107,10 +105,7 @@ def pack_text(items, tokenizer, dataset, length=128):
     same, other = encode("<SELF>"), encode("<OTHER>")
     eos, pad = tokenizer.eos_token_id, tokenizer.pad_token_id
     content = {u.name: encode(u.text) for u in items}
-    context = {
-        u.name: encode(u.context_text) if u.context_text != u.text else content[u.name]
-        for u in items
-    }
+    context = {u.name: encode(u.context_text) if u.context_text != u.text else content[u.name] for u in items}
     history = defaultdict(list)
     for u in items:
         if 0 <= u.start < u.end and math.isfinite(u.end):

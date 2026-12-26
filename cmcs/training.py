@@ -55,18 +55,12 @@ def infer(model, forward, rows, size):
     return torch.cat([forward(batch).float().cpu() for batch in batches(rows, size)]).numpy()
 
 
-def optimize(
-    settings, tag, model, optimizer, rows, loss_fn, validate, seed, dropout=True, sampler=None
-):
+def optimize(settings, tag, model, optimizer, rows, loss_fn, validate, seed, dropout=True, sampler=None):
     path = Path(settings.checkpoints) / f"{tag}.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
     parameters = [p for p in model.parameters() if p.requires_grad]
     schedule = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer,
-        mode="max",
-        factor=0.5,
-        patience=5,
-        threshold=1e-4,
+        optimizer, mode="max", factor=0.5, patience=5, threshold=1e-4
     )
     rng = torch.Generator().manual_seed(seed)
     best = -np.inf
@@ -130,16 +124,7 @@ def train_classifier(
         return classification(labels(valid), scores.argmax(1), scores.shape[1])[metric]
 
     optimize(
-        settings,
-        tag,
-        model,
-        optimizer,
-        train,
-        loss_fn,
-        validate if valid else None,
-        seed,
-        dropout,
-        sampler,
+        settings, tag, model, optimizer, train, loss_fn, validate if valid else None, seed, dropout, sampler
     )
 
 
@@ -155,11 +140,7 @@ def fit_bias(scores, y):
         return -lp[rows, y].mean(), residual.mean(axis=0)
 
     fit = minimize(
-        objective,
-        np.zeros(z.shape[1]),
-        jac=True,
-        method="L-BFGS-B",
-        options={"ftol": 1e-13, "gtol": 1e-9},
+        objective, np.zeros(z.shape[1]), jac=True, method="L-BFGS-B", options={"ftol": 1e-13, "gtol": 1e-9}
     )
     if not fit.success:
         raise RuntimeError(fit.message)
@@ -189,13 +170,6 @@ def pairwise_offset(settings, scores, train, dev, device):
         return classification(labels(dev), pred, classes)["wf1"]
 
     optimize(
-        settings,
-        "meld_margins",
-        margins,
-        adamw(margins.parameters()),
-        train,
-        loss_fn,
-        validate,
-        seed=47,
+        settings, "meld_margins", margins, adamw(margins.parameters()), train, loss_fn, validate, seed=47
     )
     return offset()
