@@ -4,18 +4,7 @@ import os
 import re
 from pathlib import Path
 
-FIELDS = (
-    "file",
-    "text",
-    "speaker",
-    "emotion",
-    "start",
-    "end",
-    "audio_path",
-    "context_text",
-    "season",
-    "episode",
-)
+FIELDS = "file text speaker emotion start end audio_path context_text season episode".split()
 
 
 def rows(path):
@@ -102,14 +91,13 @@ def meld_targets(folder, aligned):
         for r in rows(folder / split / f"meld_{split}.csv"):
             # Keep original audio for the two training dialogues with revised IDs.
             original = r["file"].startswith(("meld_train_dia111_", "meld_train_dia446_"))
+            folder_name = f"{split}/wavs"
             if aligned and not original and (aligned / split / (r["file"] + ".wav")).is_file():
                 try:
-                    directory = os.path.relpath(aligned / split, folder)
+                    folder_name = os.path.relpath(aligned / split, folder)
                 except ValueError:
-                    directory = str((aligned / split).resolve())
-                yield r, directory
-            else:
-                yield r, f"{split}/wavs"
+                    folder_name = str((aligned / split).resolve())
+            yield r, folder_name
 
 
 def prepare(root, meld, iemocap, aligned=None):

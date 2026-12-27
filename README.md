@@ -1,39 +1,42 @@
 # CMCS
 
-Code for **Cross-Modal Confidence Scoring for Selective Speech–Text Fusion in Emotion Recognition**.
+**Cross-Modal Confidence Scoring for Selective Speech–Text Fusion in Emotion Recognition**
 
-[CMCS](cmcs/scoring.py) uses speech and text scores to estimate confidence in the text prediction. It selects the least confident 20% and sums the two models' scores to predict their emotions. Other predictions keep the text label.
+~~~python
+from cmcs import cmcs
 
-## Setup
+labels, confidence, selected = cmcs(text, speech, alpha, beta)
+~~~
 
-Use Python 3.10+ with matching PyTorch and torchaudio builds. Set the data, RoBERTa-large and wav2vec 2.0-base paths in [configs/train.json](configs/train.json).
+`text` and `speech` are aligned `[N, C]` logits. Use the `text` and `speech` values in [weights.json](configs/weights.json) for `alpha` and `beta`. [CMCS](cmcs/scoring.py) sums both logits to reclassify the least confident 20% and keeps the other text labels. The standalone file needs only NumPy and SciPy.
 
-```bash
+## Training
+
+Use Python 3.10+ and matching PyTorch and torchaudio builds. Set the manifest, RoBERTa-large and wav2vec 2.0-base paths in [train.json](configs/train.json).
+
+~~~bash
 pip install -r requirements.txt
-```
-
-Each manifest needs `file,text,speaker,emotion,start,end`. Use seconds or `HH:MM:SS,mmm` for timestamps. WAVs default to `wav/<file>.wav` or the relative `audio_path` column. Leave the emotion blank for context-only turns.
-
-- MELD uses `meld_train_dia0_utt0`-style IDs and the official splits. Class order is `anger,disgust,fear,joy,neutral,sadness,surprise`.
-- IEMOCAP uses `Ses01...` IDs and five session folds. Class order is `ang,hap,neu,sad` with excitement merged into happiness.
-
-For `file,text,emotion,speaker` CSVs, use `data/meld/<split>/meld_<split>.csv` with `wavs/` and `data/iemocap/all.csv` with `wav/`. [prepare.py](prepare.py) adds dialogue context. Aligned WAVs go in `MELD_FAIR_WAV/<split>/`.
-
-```bash
-python prepare.py --meld MELD_CSV --iemocap IEMOCAP_ROOT --aligned MELD_FAIR_WAV
-```
-
-## Training and evaluation
-
-```bash
 python train.py
 python evaluate.py --fit
-```
+~~~
 
-`--fit` estimates confidence weights on the MELD development set. IEMOCAP uses the mean weights from two runs with generic speech initialization. `heldout_wa` uses the held-out session for scheduling and checkpoint selection. Set `iemocap_selection` to `last_epoch` to exclude it from both.
+`--fit` uses MELD development scores, averaging two generic speech runs for IEMOCAP. `heldout_wa` uses the held-out session for scheduling and checkpoint selection. `last_epoch` excludes it from both.
+
+## Data
+
+Use `file,text,speaker,emotion,start,end` in each manifest. Times are in seconds or `HH:MM:SS,mmm`. Leave `emotion` blank for context turns. WAVs default to `wav/<file>.wav` unless `audio_path` is set.
+
+| Dataset | IDs | Class order |
+| --- | --- | --- |
+| MELD | `meld_train_dia0_utt0` | anger, disgust, fear, joy, neutral, sadness, surprise |
+| IEMOCAP | `Ses01...` | ang, hap (incl. exc), neu, sad |
+
+To build manifests, put `meld_<split>.csv` and `wavs/` in `data/meld/<split>/` and `all.csv` and `wav/` in `data/iemocap/`. Input CSVs use `file,text,emotion,speaker`.
+
+~~~bash
+python prepare.py --meld MELD_CSV --iemocap IEMOCAP_ROOT --aligned MELD_FAIR_WAV
+~~~
 
 ## Saved scores
 
-With NumPy and SciPy, run `python evaluate.py` using the supplied [weights](configs/weights.json). Place `meld1_test.npz`, `meld2_test.npz` and `fold1_test.npz` through `fold5_test.npz` in `scores/`. Each file contains Unicode `ids`, aligned `text` and `speech` logits of shape `[N, C]` and optional zero-based `labels`.
-
-Use `--dataset meld` or `--dataset iemocap` for a single corpus. Results are saved in `outputs/`. `cmcs_select` denotes the final CMCS predictions.
+Run `python evaluate.py` with `scores/{meld1,meld2,fold1,...,fold5}_test.npz`. Each file contains Unicode `ids`, `text`, `speech` and optional zero-based `labels`. For one dataset, add `--dataset meld` or `--dataset iemocap`. See `cmcs_select` in `outputs/`.

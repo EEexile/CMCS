@@ -29,36 +29,37 @@ def summarize(dataset, rows):
 
 
 def run(dataset, scores, params, fraction, output):
-    pending = {}
-    rows, detection = [], []
-    labels_by_id = {}
-    labeled = []
-    for unit in range(1, 3 if dataset == "meld" else 6):
-        stem = f"meld{unit}" if dataset == "meld" else f"fold{unit}"
-        key = stem if dataset == "meld" else dataset
-        ids, t, a, y = read_scores(scores / f"{stem}_test.npz", dataset)
-        pred = predict(t, a, Weights(**params[key]), fraction)
-        names = dict(zip(ids, y if y is not None else [None] * len(ids)))
-        if dataset == "meld" and unit > 1 and labels_by_id != names:
-            raise ValueError("MELD runs must use the same test items and labels")
-        if dataset == "iemocap" and not all(i.startswith(f"Ses{unit:02d}") for i in ids):
-            raise ValueError(f"{stem} contains another session")
-        labels_by_id.update(names)
-        labeled.append(y is not None)
-        pending[stem] = dict(ids=ids, **vars(pred))
+    names = ("meld1", "meld2") if dataset == "meld" else [f"fold{i}" for i in range(1, 6)]
+    rows, detection, predictions = [], [], {}
+    reference = None
+    labeled = set()
+    for unit, name in enumerate(names, 1):
+        ids, text, speech, y = read_scores(scores / f"{name}_test.npz", dataset)
+        if dataset == "meld":
+            items = set(ids) if y is None else dict(zip(ids, y))
+            if reference is not None and items != reference:
+                raise ValueError("MELD runs must use the same test items and labels")
+            reference = items
+        elif not all(uid.startswith(f"Ses{unit:02d}") for uid in ids):
+            raise ValueError(f"{name} contains another session")
+        labeled.add(y is not None)
+        if len(labeled) > 1:
+            raise ValueError("Provide labels for every file or omit them for inference")
+
+        weights = params[name] if dataset == "meld" else params["iemocap"]
+        pred = predict(text, speech, Weights(**weights), fraction)
+        predictions[name] = dict(ids=ids, **vars(pred))
         if y is not None:
-            rows.extend(dict(unit=unit, **r) for r in evaluate(y, pred, t.shape[1]))
+            rows.extend(dict(unit=unit, **r) for r in evaluate(y, pred, text.shape[1]))
             detection.extend(dict(unit=unit, **r) for r in screening(y, pred))
 
-    if any(labeled) and not all(labeled):
-        raise ValueError("Provide labels for every file or omit them for inference")
     summary_path = output / f"{dataset}_classification.csv"
     detection_path = output / f"{dataset}_detection.csv"
     if not rows and (summary_path.exists() or detection_path.exists()):
         raise FileExistsError("Use a separate output directory for unlabeled predictions")
     output.mkdir(parents=True, exist_ok=True)
-    for stem, values in pending.items():
-        np.savez_compressed(output / f"{stem}.npz", **values)
+    for name, arrays in predictions.items():
+        np.savez_compressed(output / f"{name}.npz", **arrays)
     if rows:
         write_csv(summary_path, rows)
         write_csv(detection_path, detection)

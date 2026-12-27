@@ -7,8 +7,9 @@ from transformers import RobertaModel, Wav2Vec2Model
 
 
 class TextModel(nn.Module):
-    def __init__(self, path, classes):
+    def __init__(self, path, classes, trim_padding=False):
         super().__init__()
+        self.trim_padding = trim_padding
         self.encoder = RobertaModel.from_pretrained(path, local_files_only=True, add_pooling_layer=False)
         self.dropout = nn.Dropout(0.1)
         self.classifier = nn.Linear(self.encoder.config.hidden_size, classes)

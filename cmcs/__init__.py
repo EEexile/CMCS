@@ -1,4 +1,5 @@
 from .calibration import Weights, fit_weights
-from .scoring import Predictions, predict
+from .metrics import Predictions, predict
+from .scoring import cmcs
 
-__all__ = ["Predictions", "Weights", "fit_weights", "predict"]
+__all__ = ["cmcs", "Predictions", "Weights", "fit_weights", "predict"]

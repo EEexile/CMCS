@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 from scipy.special import softmax
 
-from cmcs import Weights, fit_weights, predict
+from cmcs import Weights, cmcs, fit_weights, predict
 from cmcs.metrics import classification, evaluate, risk, screening
 from cmcs.scoring import select
 
@@ -13,6 +13,17 @@ class TestFusion(unittest.TestCase):
         self.text = np.array([[3.0, 1.0, 0.0], [3.0, 0.0, 2.0], [2.0, 1.0, 0.0], [0.0, 2.0, 1.0]])
         self.speech = np.array([[0.0, 4.0, 1.0], [0.0, 3.0, 2.0], [0.0, 2.0, 0.0], [1.0, 2.0, 0.0]])
         self.weights = Weights(0.8, 1.0, 1.0)
+
+    def test_cmcs(self):
+        labels, confidence, selected = cmcs(self.text, self.speech, 1.0, 1.0, fraction=0.5)
+        np.testing.assert_array_equal(selected, [True, True, False, False])
+        np.testing.assert_array_equal(labels, [1, 2, 0, 1])
+        self.assertAlmostEqual(confidence[0], softmax([3.0, 5.0, 1.0])[0])
+
+    def test_keep_all_text_labels(self):
+        labels, _, selected = cmcs(self.text, self.speech, 0.5, 0.3, fraction=0)
+        self.assertFalse(selected.any())
+        np.testing.assert_array_equal(labels, self.text.argmax(1))
 
     def test_score_tracks_original_label(self):
         p = predict(self.text, self.speech, self.weights, 0.5)
