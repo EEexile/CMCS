@@ -1,8 +1,10 @@
 # CMCS
 
-**Cross-Modal Confidence Scoring for Selective Speech–Text Fusion in Emotion Recognition**
+**Residual Fusion and Cross-Modal Confidence Scoring for Speech–Text Emotion Recognition**
 
-[CMCS](cmcs/scoring.py) estimates speech logits from text probabilities and subtracts them from the observed speech logits. It combines these residuals with text logits to rank predictions and reclassify the least confident 20%.
+Speech residual fusion combines text scores with the difference between observed speech scores and those estimated from text predictions. [Cross-modal confidence scoring (CMCS)](cmcs/scoring.py) uses the fused probability of the original text label to assess its reliability.
+
+Full fusion uses the fused label for every utterance. Selective fusion uses it only for the 20% of utterances with the lowest CMCS scores and keeps the original text labels for the rest.
 
 ## Data
 
