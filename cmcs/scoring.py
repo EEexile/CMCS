@@ -1,32 +1,23 @@
+from dataclasses import dataclass
 from fractions import Fraction
 
 import numpy as np
-from scipy.special import softmax
+from scipy.optimize import minimize
+from scipy.special import log_softmax, softmax
+
+from .data import check_labels, check_scores
 
 
-def cmcs(text, speech, alpha, beta, fraction=0.2):
-    """Return emotion labels, confidence in the text labels and the selection mask."""
-    text, speech = check_scores(text, speech)
-    if not np.isfinite([alpha, beta]).all() or alpha <= 0 or beta < 0:
-        raise ValueError("Expected alpha > 0 and beta >= 0")
-
-    labels = text.argmax(axis=1)
-    scores = alpha * text.astype(float) + beta * speech.astype(float)
-    confidence = softmax(scores, axis=1)[np.arange(len(text)), labels]
-    selected = select(confidence, fraction)
-
-    fused = text[selected] + speech[selected]
-    labels[selected] = fused.argmax(axis=1)
-    return labels, confidence, selected
-
-
-def check_scores(text, speech):
-    text, speech = np.asarray(text), np.asarray(speech)
-    if text.ndim != 2 or text.shape != speech.shape or not len(text) or text.shape[1] < 2:
-        raise ValueError("Expected matching, nonempty [utterances, classes] scores")
-    if any(x.dtype.kind != "f" or not np.isfinite(x).all() for x in (text, speech)):
-        raise ValueError("Scores must be finite floating-point logits")
-    return text, speech
+@dataclass
+class Predictions:
+    text: np.ndarray
+    speech: np.ndarray
+    fused: np.ndarray
+    text_confidence: np.ndarray
+    confidence: np.ndarray
+    text_selected: np.ndarray
+    selected: np.ndarray
+    labels: np.ndarray
 
 
 def select(confidence, fraction):
@@ -38,3 +29,72 @@ def select(confidence, fraction):
     selected = np.zeros(n, dtype=bool)
     selected[order[keep:]] = True
     return selected
+
+
+def _weights(y, *components):
+    x = np.stack(components)
+    labels = np.eye(x.shape[2])[y]
+
+    def loss(w):
+        logp = log_softmax(np.einsum("k,knc->nc", w, x), axis=1)
+        grad = np.einsum("knc,nc->k", x, np.exp(logp) - labels) / len(y)
+        return -np.mean(logp[np.arange(len(y)), y]), grad
+
+    result = minimize(
+        loss,
+        np.full(len(x), 0.5),
+        jac=True,
+        method="L-BFGS-B",
+        bounds=[(1e-6, 10.0)] + [(0.0, 10.0)] * (len(x) - 1),
+        options={"maxiter": 300, "maxls": 70, "ftol": 1e-13, "gtol": 1e-9},
+    )
+    if not result.success and np.max(np.abs(result.jac)) >= 1e-5:
+        raise RuntimeError(result.message)
+    return result.x
+
+
+@dataclass
+class CMCS:
+    inv_temperature: float
+    text_mean: np.ndarray
+    speech_mean: np.ndarray
+    regression: np.ndarray
+    weights: np.ndarray
+
+    @classmethod
+    def fit(cls, text, speech, labels):
+        t, a = check_scores(text, speech)
+        y = check_labels(labels, t.shape)
+        inv = _weights(y, t)[0]
+        p = softmax(t * inv, axis=1)
+        u, v = p.mean(0), a.mean(0)
+        x = p - u
+        gram = x.T @ x
+        ridge = 0.1 * np.trace(gram) / len(u) + 1e-8
+        coef = np.linalg.solve(gram + ridge * np.eye(len(u)), x.T @ (a - v))
+        residual = a - (x @ coef + v)
+        return cls(inv, u, v, coef, _weights(y, t, residual))
+
+    def predict(self, text, speech, fraction=0.2):
+        t, a = check_scores(text, speech)
+        if t.shape[1] != len(self.text_mean):
+            raise ValueError("Class count differs from development data")
+        p = softmax(t * self.inv_temperature, axis=1)
+        expected = (p - self.text_mean) @ self.regression + self.speech_mean
+        alpha, beta = self.weights
+        fused = alpha * t + beta * (a - expected)
+
+        original = t.argmax(1)
+        confidence = softmax(fused, axis=1)[np.arange(len(t)), original]
+        selected = select(confidence, fraction)
+        labels = fused.argmax(1)
+        return Predictions(
+            text=original,
+            speech=a.argmax(1),
+            fused=labels,
+            text_confidence=p.max(1),
+            confidence=confidence,
+            text_selected=select(p.max(1), fraction),
+            selected=selected,
+            labels=np.where(selected, labels, original),
+        )

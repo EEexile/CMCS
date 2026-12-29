@@ -2,22 +2,20 @@
 
 **Cross-Modal Confidence Scoring for Selective Speech–Text Fusion in Emotion Recognition**
 
-[CMCS](cmcs/scoring.py) uses speech and text to estimate confidence in each text prediction. It reclassifies only the least confident 20% by summing the two models’ logits.
+[CMCS](cmcs/scoring.py) estimates speech logits from text probabilities and subtracts them from the observed speech logits. It combines these residuals with text logits to rank predictions and reclassify the least confident 20%.
 
-## Setup
+## Data
 
-Use Python 3.10+ with matching PyTorch and torchaudio builds. Set the MELD, IEMOCAP, RoBERTa-large and wav2vec 2.0-base paths in [configs/train.json](configs/train.json).
+Use Python 3.10+ and matching PyTorch and torchaudio builds. Set the manifest and local RoBERTa-large and WavLM-large paths in [configs/train.json](configs/train.json).
 
-Each CSV manifest needs `file,text,speaker,emotion,start,end` with times in seconds. Leave `emotion` blank for context turns. Use `wav/<file>.wav` or specify `audio_path`. See [prepare.py](prepare.py) for data preparation and [data.py](cmcs/data.py) for class order.
+Each CSV needs `file,text,speaker,emotion,start,end` with times in seconds. Leave `emotion` blank for context-only turns. Use `wav/<file>.wav` or set `audio_path`. See [prepare.py](prepare.py) for the corpus layout and [data.py](cmcs/data.py) for label order.
 
-## Training and evaluation
+## Run
 
 ```bash
 pip install -r requirements.txt
 python train.py
-python evaluate.py --fit
+python evaluate.py
 ```
 
-`--fit` calibrates CMCS on MELD development scores. To evaluate saved scores with the [provided weights](configs/weights.json), run `python evaluate.py`. Results go to `outputs/`.
-
-In each of the five IEMOCAP folds, the default `heldout_wa` uses the held-out session’s weighted accuracy to adjust the learning rate and select the checkpoint. Set `iemocap_selection` to `last_epoch` for fixed-length training.
+Use `--dataset meld` or `--dataset iemocap` on both commands to run one dataset. Training saves logits in `scores/`. Evaluation fits CMCS on MELD development data or out-of-fold predictions from the four IEMOCAP training sessions. Predictions and metrics go to `outputs/`.

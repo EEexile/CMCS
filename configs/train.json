@@ -2,10 +2,10 @@
   "meld": "data/meld/manifest.csv",
   "iemocap": "data/iemocap/manifest.csv",
   "roberta": "models/roberta-large",
-  "wav2vec": "models/wav2vec2-base",
-  "checkpoints": "checkpoints",
-  "scores": "scores",
-  "batch_size": 16,
-  "epochs": 60,
-  "iemocap_selection": "heldout_wa"
+  "wavlm": "models/wavlm-large",
+  "seed": 42,
+  "iemocap_microbatch_8": {
+    "42": ["3", "12", "24", "45"],
+    "43": ["3", "34"]
+  }
 }

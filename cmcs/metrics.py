@@ -1,40 +1,4 @@
-from dataclasses import dataclass
-
 import numpy as np
-from scipy.special import softmax
-
-from .scoring import cmcs, select
-
-
-@dataclass
-class Predictions:
-    text: np.ndarray
-    speech: np.ndarray
-    fused: np.ndarray
-    text_confidence: np.ndarray
-    confidence: np.ndarray
-    text_selected: np.ndarray
-    selected: np.ndarray
-    labels: np.ndarray
-
-
-def predict(text, speech, weights, fraction=0.2):
-    """Collect CMCS and baseline predictions for the same utterances."""
-    text, speech = np.asarray(text), np.asarray(speech)
-    labels, confidence, selected = cmcs(text, speech, weights.text, weights.speech, fraction)
-    original = text.argmax(axis=1)
-    probs = softmax(text.astype(float) * weights.inverse_temperature, axis=1)
-    baseline = probs[np.arange(len(text)), original]
-    return Predictions(
-        text=original,
-        speech=speech.argmax(axis=1),
-        fused=(text + speech).argmax(axis=1),
-        text_confidence=baseline,
-        confidence=confidence,
-        text_selected=select(baseline, fraction),
-        selected=selected,
-        labels=labels,
-    )
 
 
 def classification(y, labels, classes):

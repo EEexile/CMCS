@@ -1,6 +1,5 @@
 import argparse
 import csv
-import os
 import re
 from pathlib import Path
 
@@ -20,7 +19,10 @@ def meld_history(folder):
             start, end = r["StartTime"].strip(), r["EndTime"].strip()
             season, episode = r["Season"].strip(), r["Episode"].strip()
             if not (
-                clock.fullmatch(start) and clock.fullmatch(end) and season.isdigit() and episode.isdigit()
+                clock.fullmatch(start)
+                and clock.fullmatch(end)
+                and season.isdigit()
+                and episode.isdigit()
             ):
                 start = end = ""
             yield dict(
@@ -84,25 +86,15 @@ def save(folder, history, targets):
         writer.writerows(data)
 
 
-def meld_targets(folder, aligned):
-    if aligned and not aligned.is_dir():
-        raise FileNotFoundError(aligned)
+def meld_targets(folder):
     for split in ("train", "dev", "test"):
-        for r in rows(folder / split / f"meld_{split}.csv"):
-            # Keep original audio for the two training dialogues with revised IDs.
-            original = r["file"].startswith(("meld_train_dia111_", "meld_train_dia446_"))
-            folder_name = f"{split}/wavs"
-            if aligned and not original and (aligned / split / (r["file"] + ".wav")).is_file():
-                try:
-                    folder_name = os.path.relpath(aligned / split, folder)
-                except ValueError:
-                    folder_name = str((aligned / split).resolve())
-            yield r, folder_name
+        for row in rows(folder / split / f"meld_{split}.csv"):
+            yield row, f"{split}/wavs"
 
 
-def prepare(root, meld, iemocap, aligned=None):
+def prepare(root, meld, iemocap):
     m, i = root / "meld", root / "iemocap"
-    save(m, meld_history(meld), meld_targets(m, aligned))
+    save(m, meld_history(meld), meld_targets(m))
     save(i, iemocap_history(iemocap), ((r, "wav") for r in rows(i / "all.csv")))
 
 
@@ -111,6 +103,5 @@ if __name__ == "__main__":
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--meld", type=Path, required=True, help="Official MELD CSV directory")
     parser.add_argument("--iemocap", type=Path, required=True, help="IEMOCAP corpus root")
-    parser.add_argument("--aligned", type=Path, help="MELD-FAIR WAV directory by split")
     args = parser.parse_args()
-    prepare(args.data, args.meld, args.iemocap, args.aligned)
+    prepare(args.data, args.meld, args.iemocap)

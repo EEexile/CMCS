@@ -1,5 +1,4 @@
 import csv
-import hashlib
 import math
 import re
 from collections import defaultdict
@@ -81,22 +80,6 @@ def read_manifest(path, dataset):
     return items
 
 
-def partition(items, dataset, fold=1):
-    targets = [u for u in items if u.label != -1]
-    if dataset == "meld":
-        return {split: [u for u in targets if u.split == split] for split in ("train", "dev", "test")}
-    return {
-        "train": [u for u in targets if u.split != str(fold)],
-        "test": [u for u in targets if u.split == str(fold)],
-    }
-
-
-def meld_role(dialogue):
-    key = f"42|train|{dialogue}".encode()
-    bucket = int(hashlib.sha256(key).hexdigest(), 16) % 100
-    return "A" if bucket < 70 else "B" if bucket < 90 else "C"
-
-
 def pack_text(items, tokenizer, dataset, length=128):
     def encode(text):
         return tokenizer.encode(text, add_special_tokens=False)
@@ -105,7 +88,10 @@ def pack_text(items, tokenizer, dataset, length=128):
     same, other = encode("<SELF>"), encode("<OTHER>")
     eos, pad = tokenizer.eos_token_id, tokenizer.pad_token_id
     content = {u.name: encode(u.text) for u in items}
-    context = {u.name: encode(u.context_text) if u.context_text != u.text else content[u.name] for u in items}
+    context = {
+        u.name: encode(u.context_text) if u.context_text != u.text else content[u.name]
+        for u in items
+    }
     history = defaultdict(list)
     for u in items:
         if 0 <= u.start < u.end and math.isfinite(u.end):
@@ -144,7 +130,7 @@ def pack_text(items, tokenizer, dataset, length=128):
     return packed
 
 
-def audio_batch(items, dynamic=False, max_samples=160000):
+def audio_batch(items, max_samples=160000):
     waves = []
     for u in items:
         wav, sr = sf.read(u.wav, dtype="float32", always_2d=True, frames=-1)
@@ -156,10 +142,8 @@ def audio_batch(items, dynamic=False, max_samples=160000):
         x = x[:max_samples]
         if len(x) < 400 or not np.isfinite(x.numpy()).all():
             raise ValueError(f"Invalid audio: {u.name}")
-        waves.append(x)
+        waves.append((x - x.mean()) / torch.sqrt(x.var(unbiased=False) + 1e-7))
 
     lengths = torch.tensor([len(x) for x in waves])
     audio = pad_sequence(waves, batch_first=True)
-    if not dynamic:
-        audio = torch.nn.functional.pad(audio, (0, max_samples - audio.size(1)))
     return audio, lengths
